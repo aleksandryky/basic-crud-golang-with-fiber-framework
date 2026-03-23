@@ -131,6 +131,106 @@ func DeleteTask(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"message": "task deleted"})
 }
 
+// HTML helpers
+
+func TasksPage(c *fiber.Ctx) error {
+	userID, err := getUserIDFromToken(c)
+	if err != nil {
+		return c.Redirect("/login")
+	}
+
+	var tasks []models.Task
+	_ = database.DB.Where("user_id = ?", userID).Order("id desc").Find(&tasks).Error
+
+	return c.Render("tasks", fiber.Map{
+		"Title": "Tasks",
+		"Tasks": tasks,
+		"Form":  fiber.Map{},
+	}, "layout")
+}
+
+func TasksCreateFromForm(c *fiber.Ctx) error {
+	userID, err := getUserIDFromToken(c)
+	if err != nil {
+		return c.Redirect("/login")
+	}
+
+	form := fiber.Map{
+		"Title":       c.FormValue("title"),
+		"Description": c.FormValue("description"),
+		"Done":        c.FormValue("done") == "on",
+	}
+
+	if form["Title"] == "" {
+		return renderTasksWithMessage(c, userID, "Title is required", "", form)
+	}
+
+	task := models.Task{
+		Title:       form["Title"].(string),
+		Description: form["Description"].(string),
+		Done:        form["Done"].(bool),
+		UserID:      userID,
+	}
+	_ = database.DB.Create(&task).Error
+
+	return renderTasksWithMessage(c, userID, "", "Task created", fiber.Map{})
+}
+
+func TasksToggleDone(c *fiber.Ctx) error {
+	userID, err := getUserIDFromToken(c)
+	if err != nil {
+		return c.Redirect("/login")
+	}
+
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return renderTasksWithMessage(c, userID, "Invalid task ID", "", nil)
+	}
+
+	var task models.Task
+	if err := database.DB.Where("id = ? AND user_id = ?", id, userID).First(&task).Error; err != nil {
+		return renderTasksWithMessage(c, userID, "Task not found", "", nil)
+	}
+
+	task.Done = !task.Done
+	_ = database.DB.Save(&task).Error
+
+	return renderTasksWithMessage(c, userID, "", "Task updated", nil)
+}
+
+func TasksDeleteFromForm(c *fiber.Ctx) error {
+	userID, err := getUserIDFromToken(c)
+	if err != nil {
+		return c.Redirect("/login")
+	}
+
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return renderTasksWithMessage(c, userID, "Invalid task ID", "", nil)
+	}
+
+	_ = database.DB.Where("id = ? AND user_id = ?", id, userID).Delete(&models.Task{})
+
+	return renderTasksWithMessage(c, userID, "", "Task deleted", nil)
+}
+
+func renderTasksWithMessage(c *fiber.Ctx, userID uint, errorMsg string, successMsg string, form fiber.Map) error {
+	var tasks []models.Task
+	_ = database.DB.Where("user_id = ?", userID).Order("id desc").Find(&tasks).Error
+
+	if form == nil {
+		form = fiber.Map{}
+	}
+
+	return c.Render("tasks", fiber.Map{
+		"Title":   "Tasks",
+		"Tasks":   tasks,
+		"Form":    form,
+		"Error":   errorMsg,
+		"Success": successMsg,
+	}, "layout")
+}
+
 func getUserIDFromToken(c *fiber.Ctx) (uint, error) {
 	user, ok := c.Locals("user").(*jwt.Token)
 	if !ok {

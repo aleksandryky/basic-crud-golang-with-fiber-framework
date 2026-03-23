@@ -153,3 +153,132 @@ func (h *AuthHandler) generateToken(userID uint, email string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(h.Config.JWTSecret))
 }
+
+// HTML helpers
+
+func SignupPage(c *fiber.Ctx) error {
+	return c.Render("signup", fiber.Map{
+		"Title": "Signup",
+		"Form":  fiber.Map{},
+	}, "layout")
+}
+
+func SignupPageSubmit(h *AuthHandler) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		form := fiber.Map{
+			"Name":  c.FormValue("name"),
+			"Email": c.FormValue("email"),
+		}
+
+		req := SignUpRequest{
+			Name:     form["Name"].(string),
+			Email:    form["Email"].(string),
+			Password: c.FormValue("password"),
+		}
+
+		if req.Name == "" || req.Email == "" || req.Password == "" {
+			return c.Render("signup", fiber.Map{
+				"Title": "Signup",
+				"Form":  form,
+				"Error": "All fields are required",
+			}, "layout")
+		}
+
+		// Reuse JSON logic
+		body := fiber.Map{
+			"name":     req.Name,
+			"email":    req.Email,
+			"password": req.Password,
+		}
+		c.Request().SetBody([]byte{})
+		if err := c.BodyParser(&body); err == nil {
+		}
+
+		// Call JSON handler directly
+		if err := h.SignUp(c); err != nil {
+			return c.Render("signup", fiber.Map{
+				"Title": "Signup",
+				"Form":  form,
+				"Error": "Could not create user (maybe email already used)",
+			}, "layout")
+		}
+
+		return c.Render("login", fiber.Map{
+			"Title":   "Login",
+			"Form":    fiber.Map{"Email": req.Email},
+			"Success": "Account created. Please login.",
+		}, "layout")
+	}
+}
+
+func LoginPage(c *fiber.Ctx) error {
+	return c.Render("login", fiber.Map{
+		"Title": "Login",
+		"Form":  fiber.Map{},
+	}, "layout")
+}
+
+func LoginPageSubmit(h *AuthHandler) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		form := fiber.Map{
+			"Email": c.FormValue("email"),
+		}
+
+		req := LoginRequest{
+			Email:    form["Email"].(string),
+			Password: c.FormValue("password"),
+		}
+		if req.Email == "" || req.Password == "" {
+			return c.Render("login", fiber.Map{
+				"Title": "Login",
+				"Form":  form,
+				"Error": "Email and password are required",
+			}, "layout")
+		}
+
+		// Direct DB check (simpler than reusing JSON handler for HTML)
+		var user models.User
+		if err := database.DB.Where("email = ?", strings.ToLower(req.Email)).First(&user).Error; err != nil {
+			return c.Render("login", fiber.Map{
+				"Title": "Login",
+				"Form":  form,
+				"Error": "Invalid credentials",
+			}, "layout")
+		}
+
+		if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+			return c.Render("login", fiber.Map{
+				"Title": "Login",
+				"Form":  form,
+				"Error": "Invalid credentials",
+			}, "layout")
+		}
+
+		token, err := h.generateToken(user.ID, user.Email)
+		if err != nil {
+			return c.Render("login", fiber.Map{
+				"Title": "Login",
+				"Form":  form,
+				"Error": "Failed to generate token",
+			}, "layout")
+		}
+
+		c.Cookie(&fiber.Cookie{
+			Name:     "token",
+			Value:    token,
+			HTTPOnly: true,
+			Secure:   false,
+			SameSite: "Lax",
+			Expires:  time.Now().Add(h.TokenExpiry),
+		})
+
+		return c.Redirect("/dashboard")
+	}
+}
+
+func LogoutPage(h *AuthHandler) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		_ = h.Logout(c)
+		return c.Redirect("/login")
+	}
+}

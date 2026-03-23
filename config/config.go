@@ -26,8 +26,8 @@ func LoadConfig() Config {
 		DBHost:      getEnv("DB_HOST", "127.0.0.1"),
 		DBPort:      getEnv("DB_PORT", "3306"),
 		DBUser:      getEnv("DB_USER", "root"),
-		DBPassword:  getEnv("DB_PASSWORD", "root"),
-		DBName:      getEnv("DB_NAME", "fiber_auth_boilerplate"),
+		DBPassword:  getEnv("DB_PASSWORD", ""),
+		DBName:      getEnv("DB_NAME", "golang_crud"),
 		JWTSecret:   getEnv("JWT_SECRET", "change-this-secret"),
 		TokenExpiry: getEnv("TOKEN_EXPIRY", "24h"),
 	}

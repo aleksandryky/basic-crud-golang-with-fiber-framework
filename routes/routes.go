@@ -15,6 +15,21 @@ func SetupRoutes(app *fiber.App, cfg config.Config) {
 
 	authHandler := handlers.NewAuthHandler(cfg)
 
+	// HTML views (simple UI)
+	app.Get("/", func(c *fiber.Ctx) error {
+		return c.Redirect("/dashboard")
+	})
+	app.Get("/signup", handlers.SignupPage)
+	app.Post("/signup", handlers.SignupPageSubmit(authHandler))
+	app.Get("/login", handlers.LoginPage)
+	app.Post("/login", handlers.LoginPageSubmit(authHandler))
+	app.Post("/logout", middleware.Protected(cfg), handlers.LogoutPage(authHandler))
+	app.Get("/dashboard", middleware.Protected(cfg), handlers.DashboardPage)
+	app.Get("/tasks", middleware.Protected(cfg), handlers.TasksPage)
+	app.Post("/tasks", middleware.Protected(cfg), handlers.TasksCreateFromForm)
+	app.Post("/tasks/:id/toggle", middleware.Protected(cfg), handlers.TasksToggleDone)
+	app.Post("/tasks/:id/delete", middleware.Protected(cfg), handlers.TasksDeleteFromForm)
+
 	api := app.Group("/api/v1")
 	auth := api.Group("/auth")
 	auth.Post("/signup", authHandler.SignUp)

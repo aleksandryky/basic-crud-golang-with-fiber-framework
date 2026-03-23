@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1>Dashboard</h1>
+{{if .Error}}<div class="error">{{.Error}}</div>{{end}}
+{{if .Success}}<div class="success">{{.Success}}</div>{{end}}
+<p>Welcome, <strong>{{.UserEmail}}</strong> (ID: {{.UserID}})</p>
+<p style="margin-top: 12px">
+  Go to your <a href="/tasks">Tasks</a>.
+</p>
+{{end}}
+
